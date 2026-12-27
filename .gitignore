@@ -15,6 +15,9 @@ pnpm-debug.log*
 # Build output
 dist/
 build/
+!vendor/three/build/
+vendor/three/build/*
+!vendor/three/build/three.module.js
 
 # Cache
 .cache/
