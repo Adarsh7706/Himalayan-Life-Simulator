@@ -313,6 +313,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   scene.add(ground);
 
   const colliders = [];
+  const circleColliders = [];
   const landmarks = [];
   const pineRecords = [];
   const architectureGroups = [];
@@ -368,7 +369,19 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     return { core: mergedLayers[0], details: mergedLayers[1] };
   }
   function addCollider(x, z, w, d, type = "building") {
-    colliders.push({ x, z, w, d, type });
+    const collider = { x, z, w, d, type, enabled: true };
+    colliders.push(collider);
+    return collider;
+  }
+  function addCircleCollider(x, z, radius, owner = null) {
+    const collider = { x, z, radius, owner };
+    circleColliders.push(collider);
+    return collider;
+  }
+  function removeOwnedCircleColliders(owner) {
+    for (let i = circleColliders.length - 1; i >= 0; i--) {
+      if (circleColliders[i].owner === owner) circleColliders.splice(i, 1);
+    }
   }
   function makeBuilding(x, z, w, h, d, color, label) {
     const group = new THREE.Group();
@@ -560,6 +573,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     return group;
   }
   function makePine(x, z, scale = 1) {
+    addCircleCollider(x, z, 0.5 * scale);
     pineRecords.push({
       x,
       z,
@@ -775,6 +789,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       stall.position.set(side * 11.4, 0, z);
       stall.rotation.y = side > 0 ? Math.PI : 0;
       scene.add(stall);
+      addCollider(stall.position.x, stall.position.z, 5.6, 3.1, "stall");
       box(stall, [5.2, 0.16, 2.5], mat(0x73543c), [0, 0.55, 0]);
       box(stall, [0.12, 2.1, 0.12], mat(0x51483e), [-2.35, 1.55, -1.05]);
       box(stall, [0.12, 2.1, 0.12], mat(0x51483e), [2.35, 1.55, -1.05]);
@@ -827,6 +842,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       }
     });
     scene.add(parcel);
+    parcel.userData.collider = addCollider(x, z, 0.95, 0.9, "parcel");
     return parcel;
   }
   const pickupParcelBox = makeParcelBox(-11.4, -33, 0.65);
@@ -835,6 +851,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   function syncParcelProps() {
     pickupParcelBox.visible = missionStage === 0;
     deliveredParcelBox.visible = missionStage >= 2;
+    pickupParcelBox.userData.collider.enabled = pickupParcelBox.visible;
+    deliveredParcelBox.userData.collider.enabled = deliveredParcelBox.visible;
   }
   for (let i = 0; i < 10; i++) {
     const z = -105 + i * 19;
@@ -914,6 +932,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       hill.castShadow = true;
       hill.receiveShadow = true;
       scene.add(hill);
+      addCircleCollider(x, z, radius * 0.72);
             if (row < 2)
               for (let t = 0; t < 3; t++)
           makePine(
@@ -963,6 +982,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       post.position.set(x, 2.25, z);
       post.castShadow = true;
       scene.add(post);
+      addCircleCollider(x, z, 0.28);
       const head = new THREE.Mesh(
         new THREE.BoxGeometry(0.8, 0.2, 0.4),
         lampGlow,
@@ -1059,6 +1079,14 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
         rotation: random() * Math.PI * 2,
       });
     }
+    trees.forEach((tree) =>
+      addCircleCollider(
+        group.position.x + tree.lx,
+        group.position.z + tree.lz,
+        0.5 * tree.scale,
+        key,
+      ),
+    );
     const treeTransform = new THREE.Object3D();
     const trunk = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.13, 0.22, 2.1, 9),
@@ -1135,6 +1163,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   function removeStreamChunk(key) {
     const group = streamedChunks.get(key);
     if (!group) return;
+    removeOwnedCircleColliders(key);
     scene.remove(group);
     group.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
@@ -1859,6 +1888,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   function makeVehicle(type, x, z, color, carStyle = "sports") {
     const g = new THREE.Group();
     g.position.set(x, 0.12, z);
+    g.userData.vehicleType = type;
     g.userData.visualReady = type !== "car";
     scene.add(g);
     if (type === "car" && carStyle === "sports") {
@@ -2236,12 +2266,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   });
   const traffic = [];
   const trafficStyles = ["sports", "sedan", "suv", "taxi", "van"];
+  const trafficStartZ = [-155, -130, -105, -78, -48, -20];
   for (let i = 0; i < 6; i++) {
     const lane = i % 2 ? -3.2 : 3.2;
     const car = makeVehicle(
       "car",
       lane,
-      -155 + i * 28,
+      trafficStartZ[i],
       [0x6a7478, 0x8d3d32, 0x415f78, 0xb5a174][i % 4],
       trafficStyles[i % trafficStyles.length],
     );
@@ -2680,6 +2711,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     }
     if (continuing) loadSave();
     syncParcelProps();
+    if (continuing && activeVehicle) {
+      recoverVehiclePosition(activeVehicle);
+      syncDriverToVehicle();
+    }
     playing = true;
     paused = false;
     $("main-menu").classList.add("hidden");
@@ -3323,13 +3358,179 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   function near(a, b, distance) {
     return Math.hypot(a.x - b.x, a.z - b.z) < distance;
   }
-  function blocked(x, z, radius = 0.6) {
+  function vehicleCollisionRadius(vehicle) {
+    const type = vehicle?.type || vehicle?.userData?.vehicleType;
+    return type === "bike" ? 1.3 : 2.55;
+  }
+  function vehicleGroup(vehicle) {
+    return vehicle?.group || vehicle;
+  }
+  function vehicleType(vehicle) {
+    return vehicle?.type || vehicle?.userData?.vehicleType || "car";
+  }
+  function vehicleHalfExtents(type) {
+    return type === "bike"
+      ? { width: 0.65, length: 1.25 }
+      : { width: 1.15, length: 2.55 };
+  }
+  function vehicleRectanglesOverlap(
+    ax,
+    az,
+    aYaw,
+    aType,
+    bx,
+    bz,
+    bYaw,
+    bType,
+  ) {
+    const a = vehicleHalfExtents(aType);
+    const b = vehicleHalfExtents(bType);
+    const aRight = [Math.cos(aYaw), -Math.sin(aYaw)];
+    const aForward = [Math.sin(aYaw), Math.cos(aYaw)];
+    const bRight = [Math.cos(bYaw), -Math.sin(bYaw)];
+    const bForward = [Math.sin(bYaw), Math.cos(bYaw)];
+    const deltaX = bx - ax;
+    const deltaZ = bz - az;
+    for (const axis of [aRight, aForward, bRight, bForward]) {
+      const distance = Math.abs(deltaX * axis[0] + deltaZ * axis[1]);
+      const aRadius =
+        a.width * Math.abs(aRight[0] * axis[0] + aRight[1] * axis[1]) +
+        a.length *
+          Math.abs(aForward[0] * axis[0] + aForward[1] * axis[1]);
+      const bRadius =
+        b.width * Math.abs(bRight[0] * axis[0] + bRight[1] * axis[1]) +
+        b.length *
+          Math.abs(bForward[0] * axis[0] + bForward[1] * axis[1]);
+      if (distance >= aRadius + bRadius) return false;
+    }
+    return true;
+  }
+  function circleOverlapsVehicle(x, z, radius, vehicle) {
+    const group = vehicleGroup(vehicle);
+    const extents = vehicleHalfExtents(vehicleType(vehicle));
+    const yaw = group.rotation.y;
+    const dx = x - group.position.x;
+    const dz = z - group.position.z;
+    const localX = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    const localZ = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    const closestX = THREE.MathUtils.clamp(localX, -extents.width, extents.width);
+    const closestZ = THREE.MathUtils.clamp(localZ, -extents.length, extents.length);
+    const gapX = localX - closestX;
+    const gapZ = localZ - closestZ;
+    return gapX * gapX + gapZ * gapZ < radius * radius;
+  }
+  function blocked(x, z, radius = 0.6, movingVehicle = null) {
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return true;
-    return colliders.some(
+    if (colliders.some(
       (c) =>
+        c.enabled !== false &&
         Math.abs(x - c.x) < c.w / 2 + radius &&
         Math.abs(z - c.z) < c.d / 2 + radius,
-    );
+    ))
+      return true;
+    if (
+      circleColliders.some((c) => {
+        const combinedRadius = radius + c.radius;
+        const dx = x - c.x;
+        const dz = z - c.z;
+        return dx * dx + dz * dz < combinedRadius * combinedRadius;
+      })
+    )
+      return true;
+    const touchesVehicle = (candidate) => {
+      const group = vehicleGroup(candidate);
+      const movingGroup = vehicleGroup(movingVehicle);
+      if (group === movingGroup || !group?.visible) return false;
+      if (!movingVehicle) return circleOverlapsVehicle(x, z, radius, candidate);
+      return vehicleRectanglesOverlap(
+        x,
+        z,
+        vehicleGroup(movingVehicle).rotation.y,
+        vehicleType(movingVehicle),
+        group.position.x,
+        group.position.z,
+        group.rotation.y,
+        vehicleType(candidate),
+      );
+    };
+    if (vehicles.some(touchesVehicle) || traffic.some(touchesVehicle)) return true;
+    for (const remote of remotePlayers.values()) {
+      const remoteVehicle =
+        remote.vehicle === "car"
+          ? remote.car
+          : remote.vehicle === "bike"
+            ? remote.bike
+            : null;
+      if (remoteVehicle?.visible) {
+        if (movingVehicle) {
+          if (
+            vehicleRectanglesOverlap(
+              x,
+              z,
+              vehicleGroup(movingVehicle).rotation.y,
+              vehicleType(movingVehicle),
+              remoteVehicle.position.x,
+              remoteVehicle.position.z,
+              remoteVehicle.rotation.y,
+              vehicleType(remoteVehicle),
+            )
+          )
+            return true;
+        } else if (circleOverlapsVehicle(x, z, radius, remoteVehicle)) {
+          return true;
+        }
+      } else {
+        const combinedRadius = radius + 0.55;
+        const dx = x - remote.x;
+        const dz = z - remote.z;
+        if (dx * dx + dz * dz < combinedRadius * combinedRadius) return true;
+      }
+    }
+    for (const npc of npcs) {
+      if (!npc.visible) continue;
+      const combinedRadius = radius + 0.55;
+      const dx = x - npc.position.x;
+      const dz = z - npc.position.z;
+      if (dx * dx + dz * dz < combinedRadius * combinedRadius) return true;
+    }
+    return false;
+  }
+  function canMoveVehicleTo(vehicle, dx, dz, radius) {
+    const distance = Math.hypot(dx, dz);
+    const steps = Math.max(1, Math.ceil(distance / 0.35));
+    const startX = vehicle.group.position.x;
+    const startZ = vehicle.group.position.z;
+    for (let step = 1; step <= steps; step++) {
+      const progress = step / steps;
+      if (
+        blocked(
+          startX + dx * progress,
+          startZ + dz * progress,
+          radius,
+          vehicle,
+        )
+      )
+        return false;
+    }
+    return true;
+  }
+  function recoverVehiclePosition(vehicle) {
+    const group = vehicle.group;
+    const originX = group.position.x;
+    const originZ = group.position.z;
+    const radius = vehicleCollisionRadius(vehicle);
+    if (!blocked(originX, originZ, radius, vehicle)) return;
+    for (let distance = 0.75; distance <= 12; distance += 0.75) {
+      for (let direction = 0; direction < 16; direction++) {
+        const angle = (direction / 16) * Math.PI * 2;
+        const x = originX + Math.cos(angle) * distance;
+        const z = originZ + Math.sin(angle) * distance;
+        if (blocked(x, z, radius, vehicle)) continue;
+        group.position.set(x, terrainHeight(x, z) + 0.12, z);
+        vehicle.speed = 0;
+        return;
+      }
+    }
   }
   function nearestVehicle() {
     let nearest = null,
@@ -3396,7 +3597,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     vehicle.group.updateMatrixWorld(true);
     for (const local of candidates) {
       const point = vehicle.group.localToWorld(new THREE.Vector3(...local));
-      if (!blocked(point.x, point.z, 0.7)) {
+      if (!blocked(point.x, point.z, 0.7, vehicle)) {
         point.y = terrainHeight(point.x, point.z);
         return point;
       }
@@ -3696,13 +3897,26 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     }
     const dx = Math.sin(v.group.rotation.y) * v.speed * dt,
       dz = Math.cos(v.group.rotation.y) * v.speed * dt;
-    const nx = v.group.position.x + dx,
-      nz = v.group.position.z + dz;
-    if (!blocked(nx, nz, v.type === "car" ? 1.25 : 0.65)) {
-      v.group.position.x = nx;
-      v.group.position.z = nz;
-      v.group.position.y = terrainHeight(nx, nz) + 0.12;
-    } else v.speed = 0;
+    const collisionRadius = vehicleCollisionRadius(v);
+    if (canMoveVehicleTo(v, dx, dz, collisionRadius)) {
+      v.group.position.x += dx;
+      v.group.position.z += dz;
+      v.group.position.y =
+        terrainHeight(v.group.position.x, v.group.position.z) + 0.12;
+    } else {
+      let slid = false;
+      if (Math.abs(dx) > 0.0001 && canMoveVehicleTo(v, dx, 0, collisionRadius)) {
+        v.group.position.x += dx;
+        slid = true;
+      }
+      if (Math.abs(dz) > 0.0001 && canMoveVehicleTo(v, 0, dz, collisionRadius)) {
+        v.group.position.z += dz;
+        slid = true;
+      }
+      v.group.position.y =
+        terrainHeight(v.group.position.x, v.group.position.z) + 0.12;
+      if (!slid || Math.abs(v.speed) > 4) v.speed = 0;
+    }
     $("speed").textContent = Math.round(Math.abs(v.speed) * 3.6);
   }
   function updateCamera(dt) {
@@ -3898,11 +4112,20 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       });
       traffic.forEach((car) => {
         if (!car.visible) return;
-        car.position.z +=
+        const dz =
           car.userData.trafficDirection * car.userData.trafficSpeed * dt;
-        if (car.position.z > 105) car.position.z = -165;
-        if (car.position.z < -165) car.position.z = 105;
-        car.position.y = terrainHeight(car.position.x, car.position.z) + 0.12;
+        let nextZ = car.position.z + dz;
+        const wrapping = nextZ > 105 || nextZ < -165;
+        if (nextZ > 105) nextZ = -165;
+        if (nextZ < -165) nextZ = 105;
+        const collisionRadius = vehicleCollisionRadius(car);
+        const canMove = wrapping
+          ? !blocked(car.position.x, nextZ, collisionRadius, car)
+          : canMoveVehicleTo(car, 0, dz, collisionRadius);
+        if (canMove) {
+          car.position.z = nextZ;
+          car.position.y = terrainHeight(car.position.x, car.position.z) + 0.12;
+        }
       });
       worldTime = (worldTime + dt * 0.0007) % 1;
       if (frameTimestamp - lastTimeOfDayUpdate >= 250) {
