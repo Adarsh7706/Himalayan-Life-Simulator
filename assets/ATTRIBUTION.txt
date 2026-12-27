@@ -1,0 +1,8 @@
+Character model: Nathan Animated 003 - Walking 3D Man
+Creator: Renderpeople (https://sketchfab.com/renderpeople)
+Source: https://sketchfab.com/3d-models/nathan-animated-003-walking-3d-man-143a2b1ea5eb4385ae90a73657aca3bc
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+The model is included as Nathan.glb. Runtime scale and orientation are adjusted
+for the game scene.

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#111a20">
+  <title>REAL LIFE INDIA — Himalayan Life Simulator</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+    <div id="vignette"></div>
+    <div id="loading">
+      <div class="load-inner">
+        <div class="eyebrow">A new life awaits</div>
+        <div class="load-title">PREPARING THE HILLS</div>
+        <div class="load-track"><i></i></div>
+      </div>
+    </div>
+    <section id="main-menu">
+      <div class="brand-mark">Himachal Pradesh · India</div>
+      <h1>REAL LIFE<br /><span>INDIA</span></h1>
+      <div class="subtitle">Himalayan Life Simulator</div>
+      <div class="menu-buttons">
+        <button class="menu-btn primary" id="new-game">
+          NEW GAME <span>↗</span>
+        </button>
+        <button class="menu-btn" id="continue-game">CONTINUE</button>
+        <button class="menu-btn" id="garage-menu">GARAGE</button>
+        <button class="menu-btn" id="character-menu">CHARACTER</button>
+        <button class="menu-btn" id="multiplayer-menu">MULTIPLAYER</button>
+        <button class="menu-btn" id="settings-menu">SETTINGS</button>
+      </div>
+      <div id="character-load-error" role="alert"></div>
+    </section>
+    <div id="hud">
+      <div class="hud-top">
+        <div class="location">
+          Himachal Pradesh<strong>SHIMLA · THE RIDGE</strong>
+        </div>
+        <div class="stats">
+          <div id="clock">18:42 · LATE SUMMER</div>
+          <canvas id="minimap" width="256" height="256"></canvas>
+          <div class="money">
+            <small>WALLET</small>₹<span id="cash">850</span>
+          </div>
+        </div>
+      </div>
+      <div class="mission-card">
+        <div class="card-label">YOUR NEXT STEP</div>
+        <div id="mission-title">A city to call home</div>
+        <div id="mission-copy">Pick up the marked parcel box at the market stall.</div>
+        <div id="drive-status" hidden></div>
+        <div id="mission-reward">INTERACT · E</div>
+      </div>
+      <div id="multiplayer-task-hud" hidden>
+        <small>ONLINE TASK</small>
+        <strong id="multiplayer-task-title"></strong>
+        <span id="multiplayer-task-copy"></span>
+      </div>
+      <div class="bottom-left">
+        <div class="bar-label">
+          <span>Health</span><span id="health-value">100%</span>
+        </div>
+        <div class="bar"><i id="health-fill"></i></div>
+        <div class="bar-label">
+          <span>Stamina</span><span id="stamina-value">100%</span>
+        </div>
+        <div class="bar"><i id="stamina-fill"></i></div>
+      </div>
+      <div id="prompt"></div>
+      <div id="speed-box">
+        <div>
+          <span id="speed">0</span
+          ><span style="font-size: 10px; color: #aab5ae"> km/h</span>
+        </div>
+        <small id="vehicle-name">CITY BIKE</small>
+      </div>
+    </div>
+    <div id="toast"></div>
+    <div class="overlay" id="pause-overlay">
+      <div class="dialog">
+        <div class="eyebrow">Taking a breather</div>
+        <h2>PAUSED</h2>
+        <div class="dialog-actions">
+          <button class="menu-btn primary" id="resume-btn">RESUME</button
+          ><button class="menu-btn" id="pause-multiplayer-btn">ONLINE</button
+          ><button class="menu-btn" id="pause-settings-btn">SETTINGS</button
+          ><button class="menu-btn" id="save-btn">SAVE & CONTINUE</button
+          ><button class="menu-btn" id="quit-btn">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay" id="settings-overlay">
+      <div class="dialog">
+        <div class="eyebrow">Make it yours</div>
+        <h2>SETTINGS</h2>
+        <div class="setting-row">
+          <span>Weather</span><button id="weather-btn">CLEAR</button>
+        </div>
+        <div class="setting-row">
+          <span>Time of day</span><button id="time-btn">ADVANCE</button>
+        </div>
+        <div class="setting-row">
+          <span>Graphics preset</span>
+          <div class="graphics-controls">
+            <button id="quality-btn">LOW · 1280×720</button>
+            <small id="fps-value">— FPS</small>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button class="menu-btn primary" id="settings-close">DONE</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay" id="multiplayer-overlay">
+      <div class="dialog multiplayer-dialog">
+        <div class="eyebrow">Shimla together</div>
+        <h2>ONLINE MULTIPLAYER</h2>
+        <label class="multiplayer-label" for="multiplayer-name">Player name</label>
+        <input id="multiplayer-name" maxlength="20" value="Player" autocomplete="nickname" />
+        <div class="multiplayer-connect-actions">
+          <button class="menu-btn primary" id="create-room-btn">CREATE ROOM</button>
+          <input id="multiplayer-room-code" maxlength="6" placeholder="ROOM CODE" autocomplete="off" />
+          <button class="menu-btn" id="join-room-btn">JOIN ROOM</button>
+        </div>
+        <div id="multiplayer-status" role="status">Create a room or enter a code to join.</div>
+        <section id="multiplayer-room-panel" hidden>
+          <div id="multiplayer-room-heading"></div>
+          <div id="multiplayer-roster"></div>
+          <div id="multiplayer-host-controls" hidden>
+            <label class="multiplayer-label" for="multiplayer-assignee">Assign a task</label>
+            <select id="multiplayer-assignee"></select>
+            <select id="multiplayer-task-choice">
+              <option value="market">Market parcel pickup</option>
+              <option value="hospital">Drive to City Hospital</option>
+              <option value="temple">Temple Road delivery</option>
+              <option value="skyline">Skyline Tower run</option>
+            </select>
+            <button class="menu-btn primary" id="assign-task-btn">ASSIGN TASK</button>
+          </div>
+          <button class="menu-btn" id="leave-room-btn">LEAVE ROOM</button>
+        </section>
+        <div class="dialog-actions">
+          <button class="menu-btn" id="multiplayer-close-btn">DONE</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay" id="garage-overlay">
+      <div class="dialog">
+        <div class="eyebrow">Your ride</div>
+        <h2>GARAGE</h2>
+        <p>
+          Choose your vehicle. Walk up to it and press <b>E</b> to get in or
+          out.
+        </p>
+        <div class="dialog-actions">
+          <button class="menu-btn primary" id="bike-choice">MOTORBIKE</button
+          ><button class="menu-btn" id="car-choice">HILL CAR</button>
+        </div>
+        <div class="dialog-actions">
+          <button class="menu-btn" id="sedan-choice">CITY SEDAN</button>
+          <button class="menu-btn" id="suv-choice">HILL SUV</button>
+          <button class="menu-btn" id="taxi-choice">SHIMLA TAXI</button>
+          <button class="menu-btn" id="van-choice">HILL VAN</button>
+        </div>
+        <div class="dialog-actions">
+          <button class="menu-btn" id="ferrari-rosso-choice"><i class="vehicle-swatch" style="--swatch: #c82035"></i>FERRARI ROSSO</button>
+          <button class="menu-btn" id="ferrari-cobalt-choice"><i class="vehicle-swatch" style="--swatch: #2365b5"></i>FERRARI COBALT</button>
+          <button class="menu-btn" id="ferrari-pearl-choice"><i class="vehicle-swatch" style="--swatch: #e1e3dc"></i>FERRARI PEARL</button>
+        </div>
+        <div class="dialog-actions">
+          <button class="menu-btn" id="pickup-choice"><i class="vehicle-swatch" style="--swatch: #b86435"></i>HILL PICKUP</button>
+          <button class="menu-btn" id="hatchback-choice"><i class="vehicle-swatch" style="--swatch: #43866d"></i>CITY HATCHBACK</button>
+        </div>
+        <div class="dialog-actions">
+          <button class="menu-btn" id="garage-close">BACK</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay" id="character-overlay">
+      <div class="dialog">
+        <div class="eyebrow">Your character</div>
+        <h2>UPLOAD PHOTO</h2>
+        <p>
+          Choose a clear front-facing photo. It stays in this browser and
+          appears here as a preview; it does not replace the scanned character's
+          face.
+        </p>
+        <div id="photo-preview">NO PHOTO</div>
+        <input id="photo-upload" type="file" accept="image/*" />
+        <div class="dialog-actions">
+          <label class="menu-btn primary" for="photo-upload">CHOOSE PHOTO</label>
+          <button class="menu-btn" id="photo-remove">REMOVE</button>
+        </div>
+        <div class="dialog-actions">
+          <button class="menu-btn" id="character-close">DONE</button>
+        </div>
+      </div>
+    </div>
+    <div id="touch-controls">
+      <div class="touch-pad">
+        <button data-key="w">▲</button><button data-key="a">◀</button
+        ><button data-key="s">▼</button><button data-key="d">▶</button>
+      </div>
+      <div class="touch-actions">
+        <button data-key="shift">RUN</button
+        ><button id="touch-interact">ACTION</button>
+      </div>
+    </div>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

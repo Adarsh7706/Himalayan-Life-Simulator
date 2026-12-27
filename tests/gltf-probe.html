@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nathan GLB loader probe</title>
+  <style>
+    body { margin: 24px; background: #151b1d; color: #e6ebe4; font: 14px/1.5 ui-monospace,Consolas,monospace; }
+    #character-preview { display: block; width: min(512px, 90vw); height: min(512px, 90vw); background: #303a3b; }
+    pre { white-space: pre-wrap; }
+  </style>
+  <script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <h1>Nathan GLB loading stages</h1>
+  <canvas id="character-preview" width="512" height="512"></canvas>
+  <pre id="log"></pre>
+  <script type="module" src="./gltf-probe.js"></script>
+</body>
+</html>
