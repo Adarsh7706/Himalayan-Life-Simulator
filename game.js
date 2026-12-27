@@ -2415,6 +2415,19 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     });
   }
   const keys = Object.create(null);
+  let touchMoveX = 0;
+  let touchMoveY = 0;
+  let moveStickPointerId = null;
+  function resetTouchStick() {
+    touchMoveX = 0;
+    touchMoveY = 0;
+    $("move-stick")?.classList.remove("active");
+    const knob = $("move-stick-knob");
+    if (knob) {
+      knob.style.setProperty("--stick-x", "0px");
+      knob.style.setProperty("--stick-y", "0px");
+    }
+  }
   const missionTargets = [
     { name: "Market Square", x: -8, z: -31 },
     { name: "Pine View Hotel", x: 17, z: 42 },
@@ -2680,7 +2693,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       const touchControls = matchMedia("(pointer: coarse)").matches;
       say(
         touchControls
-          ? "Use the arrows to move, drag to look, ACTION to interact, and RUN to sprint."
+          ? "Use the joystick to move, drag to look, ACTION to interact, and RUN to sprint."
           : "WASD / arrows move · Mouse looks · E interacts · ESC pauses.",
         7000,
       );
@@ -3601,44 +3614,71 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     prompt.classList.toggle("show", !!text);
   }
   function movePlayer(dt) {
-    let forward =
-      (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
-    let side =
-      (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+    let forward = THREE.MathUtils.clamp(
+      (keys.w || keys.arrowup ? 1 : 0) -
+        (keys.s || keys.arrowdown ? 1 : 0) -
+        touchMoveY,
+      -1,
+      1,
+    );
+    let side = THREE.MathUtils.clamp(
+      (keys.d || keys.arrowright ? 1 : 0) -
+        (keys.a || keys.arrowleft ? 1 : 0) +
+        touchMoveX,
+      -1,
+      1,
+    );
+    const inputStrength = Math.min(1, Math.hypot(forward, side));
     const running = !!keys.shift && stamina > 1;
     const speed = running ? 10.2 : 6.2;
-    if (forward || side) {
+    if (inputStrength > 0) {
       setCharacterAnimation(player, running ? "run" : "walk");
       const length = Math.hypot(forward, side);
       forward /= length;
       side /= length;
       const angle = cameraYaw;
       const dx =
-        (Math.sin(angle) * forward - Math.cos(angle) * side) * speed * dt;
+        (Math.sin(angle) * forward - Math.cos(angle) * side) *
+        speed *
+        inputStrength *
+        dt;
       const dz =
-        (Math.cos(angle) * forward + Math.sin(angle) * side) * speed * dt;
+        (Math.cos(angle) * forward + Math.sin(angle) * side) *
+        speed *
+        inputStrength *
+        dt;
       let nx = player.position.x + dx,
         nz = player.position.z + dz;
       if (!blocked(nx, player.position.z, 0.55)) player.position.x = nx;
       if (!blocked(player.position.x, nz, 0.55)) player.position.z = nz;
       player.rotation.y = Math.atan2(dx, dz);
-      if (running) stamina = Math.max(0, stamina - 17 * dt);
+      if (running) stamina = Math.max(0, stamina - 17 * inputStrength * dt);
     } else {
       setCharacterAnimation(player, "idle");
     }
     stamina = Math.min(
       100,
-      stamina + (running && (forward || side) ? 0 : 12) * dt,
+      stamina + (running && inputStrength > 0 ? 0 : 12) * dt,
     );
     player.position.y = terrainHeight(player.position.x, player.position.z);
   }
   function moveVehicle(dt) {
     const v = activeVehicle;
     if (!v) return;
-    const accel =
-      (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
-    const steer =
-      (keys.a || keys.arrowleft ? 1 : 0) - (keys.d || keys.arrowright ? 1 : 0);
+    const accel = THREE.MathUtils.clamp(
+      (keys.w || keys.arrowup ? 1 : 0) -
+        (keys.s || keys.arrowdown ? 1 : 0) -
+        touchMoveY,
+      -1,
+      1,
+    );
+    const steer = THREE.MathUtils.clamp(
+      (keys.a || keys.arrowleft ? 1 : 0) -
+        (keys.d || keys.arrowright ? 1 : 0) -
+        touchMoveX,
+      -1,
+      1,
+    );
     v.speed += accel * (v.type === "car" ? 18 : 14) * dt;
     v.speed *= Math.pow(0.986, dt * 60);
     v.speed = THREE.MathUtils.clamp(v.speed, -12, v.type === "car" ? 69.44 : 23);
@@ -4021,6 +4061,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   window.addEventListener("blur", () => {
     cameraDragging = false;
     Object.keys(keys).forEach((key) => (keys[key] = false));
+    moveStickPointerId = null;
+    resetTouchStick();
   });
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (!playing || paused) return;
@@ -4057,6 +4099,56 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       );
     },
     { passive: true },
+  );
+  const moveStick = $("move-stick");
+  const moveStickKnob = $("move-stick-knob");
+  function updateMoveStick(event) {
+    const bounds = moveStick.getBoundingClientRect();
+    const maxDistance = Math.max(
+      1,
+      bounds.width / 2 - moveStickKnob.offsetWidth / 2 - 4,
+    );
+    const deltaX = event.clientX - (bounds.left + bounds.width / 2);
+    const deltaY = event.clientY - (bounds.top + bounds.height / 2);
+    const distance = Math.hypot(deltaX, deltaY);
+    const clampedDistance = Math.min(distance, maxDistance);
+    const scale = distance > 0 ? clampedDistance / distance : 0;
+    const knobX = deltaX * scale;
+    const knobY = deltaY * scale;
+    const rawStrength = clampedDistance / maxDistance;
+    const deadZone = 0.12;
+    const strength =
+      rawStrength <= deadZone
+        ? 0
+        : (rawStrength - deadZone) / (1 - deadZone);
+    touchMoveX = clampedDistance ? (knobX / clampedDistance) * strength : 0;
+    touchMoveY = clampedDistance ? (knobY / clampedDistance) * strength : 0;
+    moveStickKnob.style.setProperty("--stick-x", knobX + "px");
+    moveStickKnob.style.setProperty("--stick-y", knobY + "px");
+  }
+  moveStick.addEventListener("pointerdown", (event) => {
+    if (!playing || paused || moveStickPointerId !== null) return;
+    event.preventDefault();
+    moveStickPointerId = event.pointerId;
+    moveStick.classList.add("active");
+    try {
+      moveStick.setPointerCapture(event.pointerId);
+    } catch (error) {
+      moveStickPointerId = null;
+      resetTouchStick();
+      return;
+    }
+    updateMoveStick(event);
+  });
+  moveStick.addEventListener("pointermove", (event) => {
+    if (event.pointerId === moveStickPointerId) updateMoveStick(event);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((eventName) =>
+    moveStick.addEventListener(eventName, (event) => {
+      if (event.pointerId !== moveStickPointerId) return;
+      moveStickPointerId = null;
+      resetTouchStick();
+    }),
   );
   $("touch-interact").onclick = interact;
   document.querySelectorAll("[data-key]").forEach((button) => {
