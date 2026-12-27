@@ -41,11 +41,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     0.1,
     900,
   );
+  const isTouchDevice =
+    matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
   let quality = 0;
   const rendererInitStarted = performance.now();
   const renderer = new THREE.WebGLRenderer({
     canvas: $("game"),
-    antialias: true,
+    antialias: !isTouchDevice,
     powerPreference: "high-performance",
   });
   const rendererInitMs = Math.round(performance.now() - rendererInitStarted);
@@ -1026,6 +1028,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   const streamedChunks = new Map();
   const streamChunkSize = 240;
   const streamRadius = 1;
+  let streamedCenterX = null;
+  let streamedCenterZ = null;
   function chunkSeed(cx, cz) {
     let seed = ((cx * 73856093) ^ (cz * 19349663)) >>> 0;
     return () => {
@@ -1147,6 +1151,9 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   function updateWorldStreaming() {
     const cx = Math.round(player.position.x / streamChunkSize);
     const cz = Math.round(player.position.z / streamChunkSize);
+    if (cx === streamedCenterX && cz === streamedCenterZ) return;
+    streamedCenterX = cx;
+    streamedCenterZ = cz;
     const needed = new Set();
     for (let dx = -streamRadius; dx <= streamRadius; dx++) {
       for (let dz = -streamRadius; dz <= streamRadius; dz++) {
@@ -2275,24 +2282,24 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   const graphicsPresets = [
     {
       name: "LOW",
-      maxWidth: 1280,
-      maxHeight: 720,
-      pixelRatio: 1,
+      maxWidth: isTouchDevice ? 1024 : 1280,
+      maxHeight: isTouchDevice ? 640 : 720,
+      pixelRatio: isTouchDevice ? 0.85 : 1,
       shadows: false,
       ssao: false,
       bloom: false,
-      terrainSegments: 80,
-      buildingDistance: 260,
-      buildingDetailDistance: 58,
-      npcVisibleDistance: 145,
-      npcAnimationDistance: 72,
-      trafficCount: 2,
+      terrainSegments: isTouchDevice ? 64 : 80,
+      buildingDistance: isTouchDevice ? 210 : 260,
+      buildingDetailDistance: isTouchDevice ? 44 : 58,
+      npcVisibleDistance: isTouchDevice ? 115 : 145,
+      npcAnimationDistance: isTouchDevice ? 56 : 72,
+      trafficCount: isTouchDevice ? 1 : 2,
     },
     {
       name: "MEDIUM",
       maxWidth: 1600,
       maxHeight: 900,
-      pixelRatio: 1,
+      pixelRatio: isTouchDevice ? 0.9 : 1,
       shadows: true,
       ssao: false,
       bloom: false,
@@ -2307,7 +2314,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       name: "HIGH",
       maxWidth: Infinity,
       maxHeight: Infinity,
-      pixelRatio: Math.min(devicePixelRatio, 1.15),
+      pixelRatio: Math.min(devicePixelRatio, isTouchDevice ? 0.9 : 1.15),
       shadows: true,
       ssao: true,
       bloom: true,
@@ -2324,6 +2331,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   let fpsWindowStarted = performance.now();
   let lastLowFrameTimestamp = 0;
   let lastLodUpdate = 0;
+  let lastMapUpdate = 0;
+  let lastTimeOfDayUpdate = 0;
   function renderDimensions(profile) {
     const scale = Math.min(
       1,
@@ -2338,7 +2347,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   function applyGraphicsPreset(index, persist = true) {
     quality = THREE.MathUtils.clamp(Math.round(index), 0, 2);
     const profile = graphicsPresets[quality];
-    const ratio = quality === 0 ? 1 : profile.pixelRatio;
+    const ratio = profile.pixelRatio;
     const size = renderDimensions(profile);
     renderer.setPixelRatio(ratio);
     renderer.setSize(size.width, size.height, false);
@@ -3856,10 +3865,16 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
         car.position.y = terrainHeight(car.position.x, car.position.z) + 0.12;
       });
       worldTime = (worldTime + dt * 0.0007) % 1;
-      applyTime();
+      if (frameTimestamp - lastTimeOfDayUpdate >= 250) {
+        applyTime();
+        lastTimeOfDayUpdate = frameTimestamp;
+      }
       updateCamera(dt);
       updatePrompt();
-      drawMap();
+      if (frameTimestamp - lastMapUpdate >= 100) {
+        drawMap();
+        lastMapUpdate = frameTimestamp;
+      }
       $("cash").textContent = cash.toLocaleString("en-IN");
       $("stamina-fill").style.width = stamina + "%";
       $("stamina-value").textContent = Math.round(stamina) + "%";
@@ -3877,7 +3892,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
       );
       camera.lookAt(0, 16, -80);
       worldTime = 0.5 + Math.sin(performance.now() * 0.000035) * 0.025;
-      applyTime();
+      if (frameTimestamp - lastTimeOfDayUpdate >= 250) {
+        applyTime();
+        lastTimeOfDayUpdate = frameTimestamp;
+      }
     }
     updateRemotePlayers(dt);
     updateGraphicsLods(performance.now());
@@ -4000,6 +4018,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   window.addEventListener("keyup", (e) => {
     keys[e.key.toLowerCase()] = false;
   });
+  window.addEventListener("blur", () => {
+    cameraDragging = false;
+    Object.keys(keys).forEach((key) => (keys[key] = false));
+  });
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (!playing || paused) return;
     cameraDragging = true;
@@ -4020,9 +4042,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
     cameraYaw -= dx * 0.005;
     cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * 0.0035, -0.08, 0.85);
   });
-  renderer.domElement.addEventListener("pointerup", () => {
-    cameraDragging = false;
-  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((event) =>
+    renderer.domElement.addEventListener(event, () => {
+      cameraDragging = false;
+    }),
+  );
   renderer.domElement.addEventListener(
     "wheel",
     (e) => {
@@ -4069,9 +4093,11 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
   try {
     const savedPreset = Number(localStorage.getItem("rli-graphics-preset"));
     applyGraphicsPreset(
-      Number.isInteger(savedPreset) && savedPreset >= 0 && savedPreset <= 2
-        ? savedPreset
-        : 0,
+      isTouchDevice
+        ? 0
+        : Number.isInteger(savedPreset) && savedPreset >= 0 && savedPreset <= 2
+          ? savedPreset
+          : 0,
       false,
     );
   } catch (error) {
